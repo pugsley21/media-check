@@ -1,0 +1,11 @@
+.git
+.github
+docs
+data
+__pycache__
+*.pyc
+*.csv
+*.db
+docker-compose.yml
+README.md
+LICENSE

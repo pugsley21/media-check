@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media Check</title>
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --line:#2a313b; --text:#e6e9ee; --dim:#8b95a3;
+          --bad:#e5484d; --warn:#f5a524; --ok:#30a46c; --accent:#4c8dff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  .sub { color:var(--dim); font-size:12px; }
+  main { padding:20px 24px; max-width:1600px; margin:0 auto; }
+  .cards { display:grid; grid-template-columns:repeat(4, minmax(140px, 1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 16px; cursor:pointer; }
+  .card.active { outline:2px solid var(--accent); }
+  .card .n { font-size:26px; font-weight:600; }
+  .card .l { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .card.bad .n { color:var(--bad); } .card.warn .n { color:var(--warn); } .card.ok .n { color:var(--ok); }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  button, .btn { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; font:inherit; text-decoration:none; }
+  button:hover, .btn:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  select { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:inherit; }
+  .kind { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  input[type=search] { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 10px; min-width:280px; font:inherit; }
+  .progress { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:16px; display:none; }
+  .track { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:6px; }
+  .fill { height:100%; background:var(--accent); width:0; transition:width .4s; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.path { min-width:340px; word-break:break-all; font-family:ui-monospace, Consolas, monospace; font-size:12.5px; }
+  td.issues { color:var(--dim); font-size:12.5px; }
+  td.num { white-space:nowrap; text-align:right; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:600; }
+  .badge.BAD { background:rgba(229,72,77,.18); color:var(--bad); }
+  .badge.WARN { background:rgba(245,165,36,.18); color:var(--warn); }
+  .badge.OK { background:rgba(48,164,108,.18); color:var(--ok); }
+  .empty { text-align:center; color:var(--dim); padding:40px; }
+  .small { font-size:12px; padding:3px 8px; }
+  .note { color:var(--dim); font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Media Check</h1>
+    <div class="sub" id="meta">Loading...</div>
+  </div>
+  <div class="bar" style="margin:0">
+    <button class="primary" id="btnScan" title="Check new and changed files only">Scan new/changed</button>
+    <button id="btnFull" title="Re-check every file">Rescan all</button>
+    <button id="btnDeep" title="Fully decode every video. Very slow on big libraries.">Deep scan</button>
+    <button id="btnCancel" disabled>Cancel</button>
+  </div>
+</header>
+<main>
+  <div class="progress" id="progress">
+    <div id="progText"></div>
+    <div class="track"><div class="fill" id="progFill"></div></div>
+  </div>
+
+  <div class="cards">
+    <div class="card bad" data-f="BAD"><div class="n" id="cBAD">0</div><div class="l">Bad</div></div>
+    <div class="card warn" data-f="WARN"><div class="n" id="cWARN">0</div><div class="l">Warning</div></div>
+    <div class="card ok" data-f="OK"><div class="n" id="cOK">0</div><div class="l">OK</div></div>
+    <div class="card" data-f="BAD,WARN,OK"><div class="n" id="cALL">0</div><div class="l">All files</div></div>
+  </div>
+
+  <div class="bar">
+    <select id="kind"><option value="">Videos and images</option><option value="video">Videos only</option><option value="image">Images only</option></select>
+    <input type="search" id="q" placeholder="Filter by path or issue">
+    <a class="btn" id="export" href="#">Export CSV</a>
+    <span class="sub" id="shown"></span>
+  </div>
+
+  <table>
+    <thead><tr><th>Status</th><th>Type</th><th>File</th><th class="num">Size</th><th class="num">Length</th><th class="num">Dimensions</th><th>Issues</th><th>Checked</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="9" class="empty">Loading...</td></tr></tbody>
+  </table>
+  <div class="note">BAD = truncated, empty (0 KB) or unreadable. WARN = plays but has errors or a missing header, worth a look.</div>
+</main>
+
+<script>
+let filter = "BAD,WARN";
+let running = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtSize = b => b === 0 ? "0 bytes" : b < 1048576 ? Math.max(1, Math.round(b/1024))+" KB" : b >= 1073741824 ? (b/1073741824).toFixed(2)+" GB" : (b/1048576).toFixed(1)+" MB";
+const fmtDur = s => { if (s == null) return ""; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
+const fmtTime = t => t ? new Date(t*1000).toLocaleString() : "never";
+
+async function post(url, body) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body||{})});
+  return r.json();
+}
+
+async function loadStatus() {
+  const s = await (await fetch("api/status")).json();
+  const c = s.counts || {};
+  $("cBAD").textContent = c.BAD || 0; $("cWARN").textContent = c.WARN || 0; $("cOK").textContent = c.OK || 0;
+  $("cALL").textContent = (c.BAD||0)+(c.WARN||0)+(c.OK||0);
+  $("meta").textContent = `Scanning ${s.paths.join(", ")} | ${s.jobs} workers | last scan finished ${fmtTime(s.finished)}` +
+    (s.interval_hours > 0 ? ` | auto scan every ${s.interval_hours}h` : "") +
+    (s.pillow ? "" : " | Pillow missing, JPEG checks limited");
+  const wasRunning = running;
+  running = s.running;
+  ["btnScan","btnFull","btnDeep"].forEach(id => $(id).disabled = running);
+  $("btnCancel").disabled = !running;
+  $("progress").style.display = running || s.error ? "block" : "none";
+  if (running) {
+    const pct = s.todo ? Math.round(100*s.done/s.todo) : 0;
+    $("progText").textContent = s.todo || s.found
+      ? `${s.mode} scan: ${s.done} of ${s.todo} checked (${pct}%) | ${s.skipped} unchanged skipped | ${s.found} files found`
+      : `${s.mode} scan: finding files...`;
+    $("progFill").style.width = pct + "%";
+  } else if (s.error) {
+    $("progText").textContent = "Last scan failed: " + s.error;
+  }
+  if (running || wasRunning) loadFiles();
+}
+
+async function loadFiles() {
+  const params = new URLSearchParams({status: filter, q: $("q").value, kind: $("kind").value});
+  $("export").href = "api/export.csv?" + params;
+  const d = await (await fetch("api/files?" + params)).json();
+  document.querySelectorAll(".card").forEach(el => el.classList.toggle("active", el.dataset.f === filter));
+  $("shown").textContent = d.total > d.rows.length ? `showing ${d.rows.length} of ${d.total}` : `${d.total} file(s)`;
+  if (!d.rows.length) {
+    $("rows").innerHTML = `<tr><td colspan="9" class="empty">${filter === "BAD,WARN" ? "No problem files found." : "Nothing to show."}</td></tr>`;
+    return;
+  }
+  $("rows").innerHTML = d.rows.map(r => `<tr>
+    <td><span class="badge ${r.status}">${r.status}</span></td>
+    <td class="kind">${r.kind || ""}</td>
+    <td class="path">${esc(r.path)}</td>
+    <td class="num">${fmtSize(r.size||0)}</td>
+    <td class="num">${fmtDur(r.duration)}</td>
+    <td class="num">${esc(r.dims)}</td>
+    <td class="issues">${esc(r.issues)}${r.deep ? " <em>(deep)</em>" : ""}</td>
+    <td class="sub" style="white-space:nowrap">${fmtTime(r.checked_at)}</td>
+    <td><button class="small" data-path="${esc(r.path)}">Recheck</button></td></tr>`).join("");
+}
+
+$("rows").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-path]");
+  if (!b) return;
+  b.disabled = true; b.textContent = "Checking...";
+  await post("api/recheck", {path: b.dataset.path});
+  await loadStatus(); await loadFiles();
+});
+document.querySelectorAll(".card").forEach(el => el.addEventListener("click", () => { filter = el.dataset.f; loadFiles(); }));
+$("kind").addEventListener("change", loadFiles);
+let t; $("q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadFiles, 250); });
+$("btnScan").onclick = async () => { await post("api/scan", {}); loadStatus(); };
+$("btnFull").onclick = async () => { if (confirm("Re-check every file?")) { await post("api/scan", {full:true}); loadStatus(); } };
+$("btnDeep").onclick = async () => { if (confirm("Deep scan fully decodes every video. On a big library this can take days. Continue?")) { await post("api/scan", {deep:true}); loadStatus(); } };
+$("btnCancel").onclick = async () => { await post("api/cancel"); loadStatus(); };
+
+loadStatus(); loadFiles();
+setInterval(loadStatus, 3000);
+</script>
+</body>
+</html>

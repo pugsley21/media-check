@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+data/
+*.db
+*.sqlite
+media_check_report.csv
+.env
+.DS_Store

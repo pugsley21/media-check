@@ -1,0 +1,22 @@
+services:
+  media-check:
+    image: ghcr.io/pugsley21/media-check:latest
+    # or build it yourself from this folder instead:
+    # build: .
+    container_name: media-check
+    # UID:GID the container runs as; use the owner of your data folder (run `id` on the host)
+    user: "1000:1000"
+    restart: unless-stopped
+    environment:
+      - TZ=Etc/UTC
+      - MEDIA_PATHS=/tv
+      - JOBS=4
+      - SCAN_INTERVAL_HOURS=24
+      - SCAN_ON_START=false
+    volumes:
+      - ./data:/data
+      # mount your library read-only; add more and list them in MEDIA_PATHS, eg /tv,/movies
+      - /path/to/tv:/tv:ro
+      # - /path/to/movies:/movies:ro
+    ports:
+      - 7700:8080
